@@ -68,12 +68,40 @@ const menuToggle = document.getElementById("menu-toggle");
 const leftNav = document.querySelector(".left-nav");
 
 if (menuToggle && leftNav) {
-  menuToggle.addEventListener("click", () => {
-    const open = leftNav.classList.toggle("open");
-    menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  leftNav.id ||= "primary-navigation";
+  menuToggle.setAttribute("aria-controls", leftNav.id);
+  const mobileNav = window.matchMedia("(max-width: 820px)");
+  function setMenu(open, restoreFocus = false) {
+    leftNav.classList.toggle("open", open);
     menuToggle.classList.toggle("open", open);
+    menuToggle.setAttribute("aria-expanded", String(open));
+    menuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+    leftNav.inert = mobileNav.matches && !open;
+    if (restoreFocus) menuToggle.focus();
+  }
+  setMenu(false);
+  menuToggle.addEventListener("click", () => setMenu(!leftNav.classList.contains("open")));
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && leftNav.classList.contains("open")) setMenu(false, true);
   });
+  document.addEventListener("click", (event) => {
+    if (leftNav.classList.contains("open") && !leftNav.contains(event.target) && !menuToggle.contains(event.target)) setMenu(false);
+  });
+  leftNav.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setMenu(false);
+  });
+  mobileNav.addEventListener("change", () => setMenu(false));
 }
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const scrollBehavior = () => reduceMotion.matches ? "instant" : "smooth";
+const currentPath = window.location.pathname.split("/").pop() || "index.html";
+document.querySelectorAll("header nav a, .hero-inline-nav a").forEach(link => {
+  if (link.getAttribute("href") === currentPath) link.setAttribute("aria-current", "page");
+});
+
+// Keep the first meaningful content available even when a third-party embed is slow.
+document.body.classList.remove("preload");
+window.addEventListener("pageshow", () => document.body.classList.remove("fade-out", "preload"));
 
 
 /* ---------------------------------------
@@ -91,7 +119,7 @@ if (window.location.pathname.endsWith("index.html") || window.location.pathname 
       link.addEventListener("click", (e) => {
         if (link.target === '_blank') return;
         e.preventDefault();
-        section.scrollIntoView({ behavior: "smooth" });
+        section.scrollIntoView({ behavior: scrollBehavior() });
       });
     }
   });
@@ -112,29 +140,11 @@ if (window.location.pathname.endsWith("index.html") || window.location.pathname 
       link.addEventListener("click", (e) => {
         if (link.target === '_blank') return;
         e.preventDefault();
-        section.scrollIntoView({ behavior: "smooth" });
+        section.scrollIntoView({ behavior: scrollBehavior() });
       });
     }
   });
 }
-
-
-/* ---------------------------------------
-   PAGE TRANSITION FADE-OUT
----------------------------------------- */
-document.querySelectorAll("a[href]").forEach((a) => {
-  const url = a.getAttribute("href");
-
-  if (url && !url.startsWith("http") && !url.startsWith("#")) {
-    a.addEventListener("click", (e) => {
-      if (a.hasAttribute('download') || a.target === '_blank' || e.defaultPrevented || /^(mailto:|tel:)/i.test(url)) return;
-      e.preventDefault();
-      document.body.classList.add("fade-out");
-      setTimeout(() => (window.location = url), 350);
-    });
-  }
-});
-
 
 
 /* ---------------------------------------
@@ -276,28 +286,34 @@ window.addEventListener('load', () => {
 });
 
 if (bookingSection) {
-  bookingSection.classList.add('booking-hidden');
-
-  bookingTriggers.forEach((trigger) => {
-    trigger.addEventListener('click', (e) => {
-      e.preventDefault();
-      bookingSection.classList.remove('booking-hidden');
-      setTimeout(() => bookingSection.scrollIntoView({ behavior: 'smooth', block: 'start' }), 10);
+  let lastBookingTrigger = null;
+  const bookingHeading = bookingSection.querySelector("h2");
+  if (bookingHeading) bookingHeading.tabIndex = -1;
+  const setBookingOpen = (open, moveFocus = false) => {
+    bookingSection.classList.toggle("booking-hidden", !open);
+    bookingTriggers.forEach(trigger => {
+      trigger.setAttribute("aria-controls", bookingSection.id);
+      trigger.setAttribute("aria-expanded", String(open));
     });
+    if (open && moveFocus) {
+      bookingHeading?.focus({ preventScroll: true });
+      bookingSection.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
+    }
+  };
+  setBookingOpen(location.hash === "#epk-booking");
+  bookingTriggers.forEach(trigger => trigger.addEventListener("click", event => {
+    event.preventDefault();
+    lastBookingTrigger = trigger;
+    setBookingOpen(true, true);
+  }));
+  window.addEventListener("hashchange", () => {
+    if (location.hash === "#epk-booking") setBookingOpen(true, true);
   });
-
-  if (bookingClose) {
-    bookingClose.addEventListener('click', () => {
-      bookingSection.classList.add('booking-hidden');
-      const heroSection = document.querySelector('.epk-hero');
-      if (heroSection) {
-        heroSection.scrollIntoView({ behavior: 'smooth' });
-      }
-      if (history && history.replaceState) {
-        history.replaceState(null, '', window.location.pathname);
-      }
-    });
-  }
+  if (bookingClose) bookingClose.addEventListener("click", () => {
+    setBookingOpen(false);
+    (lastBookingTrigger || bookingTriggers[0])?.focus();
+    if (location.hash === "#epk-booking") history.replaceState(null, "", location.pathname + location.search);
+  });
 
   // Block out booked dates in the booking form date picker
   const bookingForm = document.querySelector('.epk-booking-form');
@@ -326,21 +342,8 @@ if (bookingSection) {
     return `${year}-${pad(month + 1)}-${pad(day)}`;
   }
 
-  function collectBookedDates() {
-    const fromList = Array.from(document.querySelectorAll('.tour-date'))
-      .map((el) => parseTourDate(el.textContent))
-      .filter(Boolean);
-    // Fallback to the known list if we're not on the shows page.
-    if (fromList.length) return new Set(fromList);
-    return new Set([
-      '2026-01-02',
-      '2026-01-04',
-      '2026-02-06',
-      '2026-03-14'
-    ]);
-  }
-
-  const bookedDates = collectBookedDates();
+  const bookedDates = new Set();
+  let availabilityLoaded = false;
 
   // Build a booking calendar that matches the shows page and lets users pick multiple dates.
   if (calendarMount && selectedInput) {
@@ -349,6 +352,8 @@ if (bookingSection) {
     const selectedDates = new Set();
     const monthsToShow = 6;
     const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let monthIndex = 0;
 
     const pad = (n) => n.toString().padStart(2, '0');
 
@@ -367,12 +372,14 @@ if (bookingSection) {
       sorted.forEach((ds) => {
         const chip = document.createElement('span');
         chip.className = 'selected-chip';
-        const dateObj = new Date(ds);
+        const [year, month, day] = ds.split('-').map(Number);
+        const dateObj = new Date(year, month - 1, day);
         const label = dateObj.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
         chip.textContent = label;
         selectedContainer.appendChild(chip);
       });
       selectedInput.value = sorted.join(', ');
+      if (selectedContainer) selectedContainer.setAttribute("aria-label", sorted.length + " selected dates");
     }
 
     function buildMonth(year, month) {
@@ -405,12 +412,20 @@ if (bookingSection) {
       }
 
       for (let d = 1; d <= lastDay.getDate(); d++) {
-        const cell = document.createElement('div');
+        const cell = document.createElement('button');
+        cell.type = 'button';
         cell.className = 'calendar-cell selectable';
         const dateStr = `${year}-${pad(month + 1)}-${pad(d)}`;
         cell.textContent = d;
 
-        if (bookedDates.has(dateStr)) {
+        const date = new Date(year, month, d);
+        const unavailable = date < today || bookedDates.has(dateStr);
+        const label = date.toLocaleDateString(undefined, { dateStyle: "full" });
+        cell.setAttribute("aria-label", label + (unavailable ? " (unavailable)" : ""));
+        cell.setAttribute("aria-pressed", String(selectedDates.has(dateStr)));
+        cell.classList.toggle("selected", selectedDates.has(dateStr));
+        if (unavailable) {
+          cell.disabled = true;
           cell.classList.add('booked');
           cell.classList.remove('selectable');
         } else {
@@ -422,6 +437,7 @@ if (bookingSection) {
               cell.classList.add('selected');
               addSelected(dateStr);
             }
+            cell.setAttribute("aria-pressed", String(selectedDates.has(dateStr)));
           });
         }
 
@@ -432,21 +448,75 @@ if (bookingSection) {
       return wrapper;
     }
 
-    for (let i = 0; i < monthsToShow; i++) {
-      const dt = new Date(today.getFullYear(), today.getMonth() + i, 1);
-      calendarMount.appendChild(buildMonth(dt.getFullYear(), dt.getMonth()));
+    const controls = document.createElement('div');
+    controls.className = 'ux-calendar-controls';
+    const prev = document.createElement('button');
+    const next = document.createElement('button');
+    const label = document.createElement('span');
+    prev.type = next.type = 'button';
+    prev.textContent = '‹';
+    next.textContent = '›';
+    prev.setAttribute('aria-label', 'Previous month');
+    next.setAttribute('aria-label', 'Next month');
+    label.setAttribute('aria-live', 'polite');
+    controls.append(prev, label, next);
+    calendarMount.before(controls);
+    controls.hidden = true;
+    function renderMonth() {
+      const dt = new Date(today.getFullYear(), today.getMonth() + monthIndex, 1);
+      label.textContent = dt.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      calendarMount.replaceChildren(buildMonth(dt.getFullYear(), dt.getMonth()));
+      prev.disabled = monthIndex === 0;
+      next.disabled = monthIndex === monthsToShow - 1;
     }
+    prev.addEventListener('click', () => { if (monthIndex > 0) { monthIndex--; renderMonth(); } });
+    next.addEventListener('click', () => { if (monthIndex < monthsToShow - 1) { monthIndex++; renderMonth(); } });
+    bookingForm?.addEventListener('reset', () => {
+      selectedDates.clear();
+      renderSelected();
+      if (availabilityLoaded) renderMonth();
+    });
+    selectedContainer?.setAttribute('aria-live', 'polite');
+
+    async function loadAvailability() {
+      calendarMount.textContent = "Loading published show dates…";
+      try {
+        const res = await fetch("shows.html", { cache: "no-cache" });
+        if (!res.ok) throw new Error("Could not load shows");
+        const doc = new DOMParser().parseFromString(await res.text(), "text/html");
+        const dates = [...doc.querySelectorAll(".tour-date")].map(el => parseTourDate(el.textContent)).filter(Boolean);
+        if (!dates.length) throw new Error("No show dates found");
+        dates.forEach(date => bookedDates.add(date));
+        availabilityLoaded = true;
+        controls.hidden = false;
+        renderMonth();
+      } catch {
+        calendarMount.replaceChildren();
+        const note = document.createElement('p');
+        note.textContent = "Availability could not load. You can still ";
+        const link = document.createElement('a');
+        link.href = "contact.html";
+        link.textContent = "send a booking inquiry";
+        note.append(link, ".");
+        calendarMount.append(note);
+      }
+    }
+    loadAvailability();
   }
 
   // Inline submit (stay on page) for booking form
   if (bookingForm && submitBtn && statusEl) {
     bookingForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (selectedInput && !selectedInput.value.trim()) {
-        statusEl.textContent = 'Please pick at least one date.';
+      if (submitBtn.disabled) return;
+      if (!availabilityLoaded || (selectedInput && !selectedInput.value.trim())) {
+        statusEl.dataset.state = 'error';
+        statusEl.textContent = availabilityLoaded ? 'Please pick at least one date.' : 'Availability has not loaded. Use the contact page to send an inquiry.';
         return;
       }
-      statusEl.textContent = 'Sending...';
+      statusEl.dataset.state = 'pending';
+      statusEl.textContent = 'Sending…';
+      bookingForm.setAttribute('aria-busy', 'true');
       submitBtn.disabled = true;
       try {
         const data = new FormData(bookingForm);
@@ -456,15 +526,19 @@ if (bookingSection) {
           headers: { 'Accept': 'application/json' },
         });
         if (res.ok) {
+          statusEl.dataset.state = 'success';
           statusEl.textContent = 'Thanks — your booking request is on its way.';
           bookingForm.reset();
         } else {
+          statusEl.dataset.state = 'error';
           statusEl.textContent = 'There was a problem sending. Please try again.';
         }
       } catch (err) {
+        statusEl.dataset.state = 'error';
         statusEl.textContent = 'Network error. Please try again.';
       } finally {
         submitBtn.disabled = false;
+        bookingForm.removeAttribute('aria-busy');
       }
     });
   }

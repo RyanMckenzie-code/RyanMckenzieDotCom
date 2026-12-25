@@ -283,10 +283,10 @@
 
     <form class="epk-booking-form" action="https://formspree.io/f/xblnagoa" method="POST">
       <div class="booking-grid">
-        <input type="text" name="name" class="contact-input" placeholder="Your name" required>
-        <input type="email" name="email" class="contact-input" placeholder="Your email" required>
-        <input type="text" name="venue" class="contact-input" placeholder="Venue / event name" required>
-        <input type="text" name="location" class="contact-input" placeholder="City / state" required>
+        <input type="text" name="name" aria-label="Your name" class="contact-input" placeholder="Your name" required>
+        <input type="email" name="email" aria-label="Your email" class="contact-input" placeholder="Your email" required>
+        <input type="text" name="venue" aria-label="Venue / event name" class="contact-input" placeholder="Venue / event name" required>
+        <input type="text" name="location" aria-label="City / state" class="contact-input" placeholder="City / state" required>
         <div class="booking-calendar-wrapper">
           <div class="booking-calendar-header">
             <span>Pick date(s)</span>
@@ -296,17 +296,17 @@
             </span>
           </div>
           <div id="booking-calendar" class="calendar-container"></div>
-          <p class="availability-note small">Tap dates to select. Booked dates are disabled.</p>
+          <p class="availability-note small">Choose one or more preferred dates. Published show dates and past dates are disabled; availability is confirmed by reply.</p>
           <div class="selected-dates" id="selected-dates"></div>
           <input type="hidden" name="dates" id="booking-selected-input" required>
         </div>
-        <input type="text" name="time" class="contact-input" placeholder="Preferred set time(s)">
+        <input type="text" name="time" aria-label="Preferred set time(s)" class="contact-input" placeholder="Preferred set time(s)">
       </div>
-      <textarea name="details" class="contact-textarea" rows="4" placeholder="Set length, sound, room vibe, or any notes"></textarea>
+      <textarea name="details" aria-label="Set length, sound, room vibe, or notes" class="contact-textarea" rows="4" placeholder="Set length, sound, room vibe, or any notes"></textarea>
       <input type="hidden" name="subject" value="Booking request from EPK">
       <input type="text" name="_gotcha" class="honeypot" aria-hidden="true" tabindex="-1" autocomplete="off">
       <button type="submit" class="section-button">Send Booking Request</button>
-      <p class="form-status" aria-live="polite"></p>
+      <p class="form-status" role="status" aria-live="polite"></p>
     </form>
   </div>
 </section>

@@ -134,7 +134,14 @@
     const statusEl = contactForm.querySelector('.form-status');
     contactForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if (statusEl) statusEl.textContent = 'Sending...';
+      const submitButton = contactForm.querySelector('[type="submit"]');
+      if (submitButton.disabled) return;
+      submitButton.disabled = true;
+      contactForm.setAttribute('aria-busy', 'true');
+      if (statusEl) {
+        statusEl.dataset.state = 'pending';
+        statusEl.textContent = 'Sending…';
+      }
       const data = new FormData(contactForm);
       try {
         const res = await fetch(contactForm.action, {
@@ -143,13 +150,25 @@
           headers: { 'Accept': 'application/json' },
         });
         if (res.ok) {
-          if (statusEl) statusEl.textContent = 'Thanks—your message is on its way.';
+          if (statusEl) {
+            statusEl.dataset.state = 'success';
+            statusEl.textContent = 'Thanks — your message is on its way.';
+          }
           contactForm.reset();
         } else {
-          if (statusEl) statusEl.textContent = 'There was a problem sending. Please try again.';
+          if (statusEl) {
+            statusEl.dataset.state = 'error';
+            statusEl.textContent = 'There was a problem sending. Please try again.';
+          }
         }
       } catch (err) {
-        if (statusEl) statusEl.textContent = 'Network error. Please try again.';
+        if (statusEl) {
+          statusEl.dataset.state = 'error';
+          statusEl.textContent = 'Network error. Please try again.';
+        }
+      } finally {
+        submitButton.disabled = false;
+        contactForm.removeAttribute('aria-busy');
       }
     });
   }
